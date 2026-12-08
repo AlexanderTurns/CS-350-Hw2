@@ -117,9 +117,12 @@ void go_to_dest(int elevator, int dest)
         {
             elevator_list[elevator].current_floor++;
         }
+        if (elevator_list[elevator].current_floor%4==0)
+        {
+            sleep(1);
+        }
     }
 
-    sleep(2);
     if (elevator_list[elevator].current_floor == dest)
     {
         elevator_list[elevator].status = 0;
@@ -254,6 +257,7 @@ void *wakey_wakey(void *i)
         ;
     {
         resident_list[index].status = 2;
+        sleep(2);
     }
     // getting off
     pthread_mutex_lock(&elevator_mutex[data]);
@@ -267,7 +271,6 @@ void *wakey_wakey(void *i)
     if (finish == RESIDENT_AMOUNT)
     {
         printf("Average wait time is %lf\n", awt / (float)finish);
-        exit(0);
     }
     pthread_mutex_unlock(&finish_mutex);
     pthread_exit(0);
@@ -280,10 +283,10 @@ int main(void)
     InitWindow(screenWidth, screenHeight, "Elevator simulation");
 
     int selected = -1;
+    int start_work = -1;
 
     SetTargetFPS(60);     
     printf("Please choose a tactic from below:\n1) If idle wait at floor 0\n2) If idle wait at uniformly distributed floors\n");
-    //scanf("%d", &tactic);
     pthread_t elevators[ELEVATOR_AMOUNT];
     pthread_t residents[RESIDENT_AMOUNT];
 
@@ -298,30 +301,45 @@ int main(void)
         pthread_mutex_init((elevator_mutex + i), NULL);
     }
     
-    while (!WindowShouldClose())
+    while (!WindowShouldClose() && finish!=RESIDENT_AMOUNT)
     {
         
         Vector2 mouseposition = GetMousePosition();
         Rectangle a = {150,60,100,200};
         Rectangle a1 = {screenWidth/4+150,60,100,200};
-        if (!selected)
+        if (!selected && !start_work)
         {
-        if (CheckCollisionPointRec(mouseposition,  a))
+            if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouseposition, a)) 
             {
-                if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
-                {
-                    tactic = 0;
-                    selected = 1;
-                }
-            }
-        if (CheckCollisionPointRec(mouseposition,  a1))
+                tactic = 0;
+                selected = 1;
+                start_work = 1;
+            }       
+            if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouseposition, a1))
             {
-                if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
-                {
-                    tactic = 1;
-                    selected = 1;
-                }
+                tactic = 0;
+                selected = 1;
+                start_work = 1;
             }
+        }
+        if (start_work && selected)
+        {
+            
+    for (int i = 0; i < ELEVATOR_AMOUNT; i++)
+    {
+        elv[i] = i;
+        pthread_create(elevators + i, NULL, switch_on, &elv[i]);
+    }
+    for (int i = 0; i < RESIDENT_AMOUNT; i++)
+    {
+        res[i] = i;
+        pthread_create(residents + i, NULL, wakey_wakey, &res[i]);
+    }
+
+        for (int i = 0; i < RESIDENT_AMOUNT; i++)
+    {
+        pthread_join(*(residents + i), NULL);
+    }
         }
         
         BeginDrawing();
@@ -357,20 +375,6 @@ int main(void)
                 }
             }
         EndDrawing();
-    }
-    for (int i = 0; i < ELEVATOR_AMOUNT; i++)
-    {
-        elv[i] = i;
-        pthread_create(elevators + i, NULL, switch_on, &elv[i]);
-    }
-    for (int i = 0; i < RESIDENT_AMOUNT; i++)
-    {
-        res[i] = i;
-        pthread_create(residents + i, NULL, wakey_wakey, &res[i]);
-    }
-        for (int i = 0; i < RESIDENT_AMOUNT; i++)
-    {
-        pthread_join(*(residents + i), NULL);
     }
     CloseWindow();
 
