@@ -6,12 +6,12 @@
 #include <time.h>
 #define ELEVATOR_AMOUNT 2
 #define FLOORS 32
-#define RESIDENT_AMOUNT 3
+#define RESIDENT_AMOUNT 6
 
 pthread_mutex_t elevator_mutex[ELEVATOR_AMOUNT];
 pthread_mutex_t call_mutex;
 pthread_mutex_t finish_mutex;
-double awt = 0.0;
+float awt = 0.0;
 int finish = 0;
 int tactic = 0;
 enum elevator_status
@@ -53,7 +53,7 @@ void getoff(int elevator_index, int resident_index)
     elevator_list[elevator_index].status = 0;
     resident_list[resident_index].status = 0;
     elevator_list[elevator_index].current_load--;
-    printf("I got off person:%d elevator:%d\n", resident_index, elevator_index);
+    printf("I got off person:%d elevator:%d load:%d\n", resident_index, elevator_index,elevator_list[elevator_index].current_load);
 }
 int queue(int elevator, int dest)
 {
@@ -115,9 +115,11 @@ void go_to_dest(int elevator, int dest)
         {
             elevator_list[elevator].current_floor++;
         }
+        if (elevator_list[elevator].current_floor%4==0)
+        {
+            sleep(1);
+        }
     }
-
-    sleep(2);
     if (elevator_list[elevator].current_floor == dest)
     {
         elevator_list[elevator].status = 0;
@@ -271,10 +273,11 @@ void *wakey_wakey(void *i)
     while (elevator_list[data].current_floor != resident_list[index].current_floor || elevator_list[data].status != 0 || elevator_list[data].current_load == 4)
     {
         resident_list[index].status = 1;
+        sleep(2);
     }
     time_t now2 = time(NULL);
     pthread_mutex_lock(&call_mutex);
-    awt += ((double)(now2 - now));
+    awt += ((float)(now2 - now));
     pthread_mutex_unlock(&call_mutex);
     // get in
     pthread_mutex_lock(&elevator_mutex[data]);
@@ -287,6 +290,7 @@ void *wakey_wakey(void *i)
         ;
     {
         resident_list[index].status = 2;
+        sleep(2);
     }
     // getting off
     pthread_mutex_lock(&elevator_mutex[data]);
@@ -299,7 +303,11 @@ void *wakey_wakey(void *i)
     finish++;
     if (finish == RESIDENT_AMOUNT)
     {
-        printf("Average wait time is %lf\n", awt / (double)finish);
+        printf("Average wait time is %f\n", awt / (float)finish);
+        FILE *fptr;
+        fptr = fopen("data.txt", "a");
+        fprintf(fptr, "Tactic: %s Awt: %f\n",tactic>1?"Uniform distribution":"Set all to 0",awt/(float)finish);
+        fclose(fptr);
         exit(0);
     }
     pthread_mutex_unlock(&finish_mutex);

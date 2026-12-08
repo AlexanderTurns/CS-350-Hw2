@@ -7,7 +7,7 @@
 #include <time.h>
 #define ELEVATOR_AMOUNT 2
 #define FLOORS 32
-#define RESIDENT_AMOUNT 1
+#define RESIDENT_AMOUNT 6
 
 pthread_mutex_t elevator_mutex[ELEVATOR_AMOUNT];
 pthread_mutex_t call_mutex;
@@ -15,6 +15,8 @@ pthread_mutex_t finish_mutex;
 float awt = 0.0f;
 int finish = 0;
 int tactic = 0;
+int total_rounds = 0;
+int playagain[ELEVATOR_AMOUNT];
 enum elevator_status
 {
     DOOR_OPEN,
@@ -55,7 +57,8 @@ void getoff(int elevator_index, int resident_index)
     elevator_list[elevator_index].status = 0;
     resident_list[resident_index].status = 0;
     elevator_list[elevator_index].current_load--;
-    printf("I got off person:%d elevator:%d\n", resident_index, elevator_index);
+    sleep(2);
+    printf("I got off person:%d elevator:%d load:%d\n", resident_index, elevator_index,elevator_list[elevator_index].current_load);
 }
 int queue(int elevator, int dest)
 {
@@ -84,7 +87,7 @@ label:
     }
     if (f == -1)
     {
-        sleep(2);
+        sleep(1);
         goto label;
     }
     pthread_mutex_lock(&elevator_mutex[f]);
@@ -122,10 +125,12 @@ void go_to_dest(int elevator, int dest)
             sleep(1);
         }
     }
-
     if (elevator_list[elevator].current_floor == dest)
     {
         elevator_list[elevator].status = 0;
+        pthread_mutex_lock(&call_mutex);
+        total_rounds++;
+        pthread_mutex_unlock(&call_mutex);
         sleep(5);
     }
 }
@@ -150,13 +155,14 @@ void *switch_on(void *i)
                 a++;
             }
         }
-        elevator_list[index].status = ((rand() % 464 < 460) ? elevator_list[index].status : 3);
+        elevator_list[index].status = ((rand() % 464 < 430) ? elevator_list[index].status : 3);
         switch (elevator_list[index].status)
         {
         case 0:
             if (a == 4)
             {
                 elevator_list[index].status = 0;
+                elevator_list[index].current_load = 0;
                 if (elevator_list[index].current_floor != (tactic > 1 ? (FLOORS / ELEVATOR_AMOUNT * index) : 0))
                 {
                     go_to_dest(index, (tactic > 1 ? (FLOORS / ELEVATOR_AMOUNT * index) : 0));
@@ -206,6 +212,7 @@ void *switch_on(void *i)
             sleep(15);
             pthread_mutex_unlock(&elevator_mutex[index]);
             printf("Elevator %d has been fixed\n", index);
+            playagain[index] = 1;
             elevator_list[index].status = 1;
             break;
         default:
@@ -241,6 +248,7 @@ void *wakey_wakey(void *i)
     while (elevator_list[data].current_floor != resident_list[index].current_floor || elevator_list[data].status != 0 || elevator_list[data].current_load == 4)
     {
         resident_list[index].status = 1;
+        sleep(2);
     }
     time_t now2 = time(NULL);
     pthread_mutex_lock(&call_mutex);
@@ -277,16 +285,22 @@ void *wakey_wakey(void *i)
 }
 int main(void)
 {
-    const int screenWidth = 800;
+    const int screenWidth = 900;
     const int screenHeight = 450;
+    int close = 1;
 
     InitWindow(screenWidth, screenHeight, "Elevator simulation");
 
+    InitAudioDevice();
+    Sound error_sound = LoadSound("avast-4-8-caution-a-virus-has-been-detected.ogg");
     int selected = -1;
     int start_work = -1;
-
-    SetTargetFPS(60);     
-    printf("Please choose a tactic from below:\n1) If idle wait at floor 0\n2) If idle wait at uniformly distributed floors\n");
+    for (int i = 0; i < ELEVATOR_AMOUNT; i++)
+    {
+        playagain[i] = 1;
+    }
+    
+    SetTargetFPS(60);
     pthread_t elevators[ELEVATOR_AMOUNT];
     pthread_t residents[RESIDENT_AMOUNT];
 
@@ -301,81 +315,120 @@ int main(void)
         pthread_mutex_init((elevator_mutex + i), NULL);
     }
     
-    while (!WindowShouldClose() && finish!=RESIDENT_AMOUNT)
+    while (close>0)
     {
-        
         Vector2 mouseposition = GetMousePosition();
-        Rectangle a = {150,60,100,200};
-        Rectangle a1 = {screenWidth/4+150,60,100,200};
-        if (!selected && !start_work)
+        Rectangle a = {60,120,250,100};
+        Rectangle a1 = {screenWidth/2+60,120,250,100};
+        Color hover = {128, 150, 197, 80};
+        int is_hovered = -1;
+        if (finish==RESIDENT_AMOUNT)
         {
+            FILE *fptr;
+            fptr = fopen("data.txt", "a");
+            fprintf(fptr, "Tactic: %s Awt: %f\n",tactic>1?"Uniform distribution":"Set all to 0",awt);
+            fclose(fptr); 
+            sleep(5);
+            close = -1;
+        }
+        
+        
+        if (selected==-1 && start_work==-1)
+        {
+            if (CheckCollisionPointRec(mouseposition, a))
+            {
+                is_hovered = 0;
+                SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
+            }
+            
             if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouseposition, a)) 
             {
-                tactic = 0;
+                tactic = 1;
                 selected = 1;
                 start_work = 1;
-            }       
+            }     
+            if (CheckCollisionPointRec(mouseposition, a1))
+            {
+                is_hovered = 1;
+                SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
+            }  
             if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouseposition, a1))
             {
-                tactic = 0;
+                tactic = 2;
                 selected = 1;
                 start_work = 1;
             }
         }
-        if (start_work && selected)
+        if (start_work ==1 && selected == 1)
+        {        
+            for (int i = 0; i < ELEVATOR_AMOUNT; i++)
+            {
+                elv[i] = i;
+                pthread_create(elevators + i, NULL, switch_on, &elv[i]);
+            }
+            for (int i = 0; i < RESIDENT_AMOUNT; i++)
+            {
+                res[i] = i;
+                pthread_create(residents + i, NULL, wakey_wakey, &res[i]);
+            }
+            start_work = -1;
+        }
+        if (selected == 1)
         {
-            
-    for (int i = 0; i < ELEVATOR_AMOUNT; i++)
-    {
-        elv[i] = i;
-        pthread_create(elevators + i, NULL, switch_on, &elv[i]);
-    }
-    for (int i = 0; i < RESIDENT_AMOUNT; i++)
-    {
-        res[i] = i;
-        pthread_create(residents + i, NULL, wakey_wakey, &res[i]);
-    }
-
-        for (int i = 0; i < RESIDENT_AMOUNT; i++)
-    {
-        pthread_join(*(residents + i), NULL);
-    }
+            for (int i = 0; i < ELEVATOR_AMOUNT; i++)
+            {
+                if (elevator_list[i].status == 3 && playagain[i] == 1)
+                {
+                    PlaySound(error_sound);
+                    playagain[i] = -1;
+                }
+            }
         }
         
         BeginDrawing();
-
-            
             ClearBackground(RAYWHITE);
 
-            DrawText("Elevator simulation", 20, 20, 20, DARKGRAY);
-            if (!selected)
+            DrawText("Elevator simulation", 20, 20, 20, MAROON);
+            if(is_hovered<0){
+
+        SetMouseCursor(MOUSE_CURSOR_DEFAULT);
+        }
+            if (selected==-1)
             {
-                DrawText("Please select a tactic", 60, 60, 20, DARKGRAY);    
+                DrawText("Please select a tactic", 20, 80, 20, MAROON);    
                 for (int i = 0; i < 2; i++)
                 {
-                    DrawRectangleLines(screenWidth/4*i+150,60,100,200,BLACK);
-                    DrawText((i<=0 ? "Start all from 0":"Distribute uniformly"),screenWidth/4*i+170,80,20,DARKGRAY);
+                    DrawRectangle(screenWidth/2*i+60,120,250,100,is_hovered == i ? hover:WHITE);
+                    DrawRectangleLines(screenWidth/2*i+60,120,250,100,BLACK);
+                    DrawText((i<=0 ? "Start all from 0":"Distribute uniformly"),screenWidth/2*i+80,155,20,MAROON);
                 }
+                DrawText("Elevators will move to the floor that is neartest to their current floor",20,380,20,MAROON);
             }else
             {
+                DrawText(TextFormat("AWT: %02.02f",awt),300,20,20,MAROON);
+                DrawText(TextFormat("Total rounds: %01i",total_rounds),450,20,20,MAROON);
                 
-                DrawText(TextFormat("AWT: %02.02f",awt),300,20,20,DARKGRAY);
-                
-                DrawText("Current floor: ", 20, 130, 20, DARKGRAY);
+                DrawText("Current floor: ", 20, 130, 20, MAROON);
 
-                DrawText("Elevator load: ", 20, 160, 20, DARKGRAY);
+                DrawText("Elevator load: ", 20, 160, 20, MAROON);
 
-                DrawText("Elevator status: ", 20, 360, 20, DARKGRAY);
+                DrawText("Elevator status: ", 20, 360, 20, MAROON);
                 for (int i = 0; i < ELEVATOR_AMOUNT; i++)
                 {
-                    DrawRectangleLines(screenWidth/4*i+250, 100, 120, 240, BLACK);
-                    DrawText(TextFormat("%01i", elevator_list[i].current_floor), screenWidth/4*i+280, 130, 20, DARKGRAY);
-                    DrawText(TextFormat("%02i", elevator_list[i].current_load), screenWidth/4*i+280, 160, 20, DARKGRAY);
-                    DrawText(elevator_status_print[elevator_list[i].status], screenWidth/4*i+230, 360, 20, DARKGRAY);
+                    DrawRectangleLines(screenWidth/3*i+280, 100, 120, 240, BLACK);
+                    DrawText(TextFormat("%01i", elevator_list[i].current_floor), screenWidth/3*i+310, 130, 20, MAROON);
+                    DrawText(TextFormat("%01i", elevator_list[i].current_load), screenWidth/3*i+310, 160, 20, MAROON);
+                    DrawText(elevator_status_print[elevator_list[i].status], screenWidth/3*(i+1)-50, 360, 20, MAROON);
                 }
             }
         EndDrawing();
     }
+        for (int i = 0; i < RESIDENT_AMOUNT; i++)
+    {
+        pthread_join(*(residents + i), NULL);
+    }
+    UnloadSound(error_sound);
+    CloseAudioDevice();
     CloseWindow();
 
     return 0;
