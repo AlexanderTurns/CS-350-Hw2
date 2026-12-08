@@ -74,7 +74,7 @@ int call_elevator(int current_floor)
 label:
     for (int i = 0; i < ELEVATOR_AMOUNT; i++)
     {
-        if (shortest > abs(current_floor - elevator_list[i].current_floor) && elevator_list[i].current_load < 5)
+        if (shortest > abs(current_floor - elevator_list[i].current_floor) && elevator_list[i].current_load < 4)
         {
             shortest = abs(current_floor - elevator_list[i].current_floor);
             f = i;
@@ -264,12 +264,12 @@ void *wakey_wakey(void *i)
     resident_list[index].destination_floor = i_am_feeling_lucky;
     resident_list[index].status = 1;
     int data;
+    time_t now = time(NULL);
     pthread_mutex_lock(&call_mutex);
     data = (call_elevator(resident_list[index].current_floor));
     pthread_mutex_unlock(&call_mutex);
     printf("I am waiting person:%d current floor:%d dest:%d elevator:%d\n", index, resident_list[index].current_floor, i_am_feeling_lucky, data);
     // wait for elevator
-    time_t now = time(NULL);
     while (elevator_list[data].current_floor != resident_list[index].current_floor || elevator_list[data].status != 0 || elevator_list[data].current_load == 4)
     {
         resident_list[index].status = 1;

@@ -79,7 +79,7 @@ int call_elevator(int current_floor)
 label:
     for (int i = 0; i < ELEVATOR_AMOUNT; i++)
     {
-        if (shortest > abs(current_floor - elevator_list[i].current_floor) && elevator_list[i].current_load < 5)
+        if (shortest > abs(current_floor - elevator_list[i].current_floor) && elevator_list[i].current_load < 4)
         {
             shortest = abs(current_floor - elevator_list[i].current_floor);
             f = i;
@@ -155,7 +155,7 @@ void *switch_on(void *i)
                 a++;
             }
         }
-        elevator_list[index].status = ((rand() % 464 < 430) ? elevator_list[index].status : 3);
+        elevator_list[index].status = ((rand() % 464 < 454) ? elevator_list[index].status : 3);
         switch (elevator_list[index].status)
         {
         case 0:
@@ -209,7 +209,7 @@ void *switch_on(void *i)
             printf("Caution! a virus has been detected!\n");
             pthread_mutex_lock(&elevator_mutex[index]);
             printf("Currently fixing the elevator %d\n", index);
-            sleep(15);
+            sleep(10);
             pthread_mutex_unlock(&elevator_mutex[index]);
             printf("Elevator %d has been fixed\n", index);
             playagain[index] = 1;
@@ -239,12 +239,12 @@ void *wakey_wakey(void *i)
     resident_list[index].destination_floor = i_am_feeling_lucky;
     resident_list[index].status = 1;
     int data;
+    time_t now = time(NULL);
     pthread_mutex_lock(&call_mutex);
     data = (call_elevator(resident_list[index].current_floor));
     pthread_mutex_unlock(&call_mutex);
     printf("I am waiting person:%d current floor:%d dest:%d elevator:%d\n", index, resident_list[index].current_floor, i_am_feeling_lucky, data);
     // wait for elevator
-    time_t now = time(NULL);
     while (elevator_list[data].current_floor != resident_list[index].current_floor || elevator_list[data].status != 0 || elevator_list[data].current_load == 4)
     {
         resident_list[index].status = 1;
@@ -293,6 +293,7 @@ int main(void)
 
     InitAudioDevice();
     Sound error_sound = LoadSound("avast-4-8-caution-a-virus-has-been-detected.ogg");
+    SetSoundVolume(error_sound,1.5f);
     int selected = -1;
     int start_work = -1;
     for (int i = 0; i < ELEVATOR_AMOUNT; i++)
@@ -326,7 +327,7 @@ int main(void)
         {
             FILE *fptr;
             fptr = fopen("data.txt", "a");
-            fprintf(fptr, "Tactic: %s Awt: %f\n",tactic>1?"Uniform distribution":"Set all to 0",awt);
+            fprintf(fptr, "Tactic: %s Awt: %f\n",tactic>1?"Uniform distribution":"Set all to 0",awt / (float)finish);
             fclose(fptr); 
             sleep(5);
             close = -1;
@@ -405,7 +406,7 @@ int main(void)
                 DrawText("Elevators will move to the floor that is neartest to their current floor",20,380,20,MAROON);
             }else
             {
-                DrawText(TextFormat("AWT: %02.02f",awt),300,20,20,MAROON);
+                DrawText(TextFormat("AWT: %02.02f",finish>0 ? awt/(float)finish:0.0f),300,20,20,MAROON);
                 DrawText(TextFormat("Total rounds: %01i",total_rounds),450,20,20,MAROON);
                 
                 DrawText("Current floor: ", 20, 130, 20, MAROON);

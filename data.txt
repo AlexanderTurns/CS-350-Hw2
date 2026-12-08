@@ -16,3 +16,4 @@ Tactic: Set all to 0 Awt: 10.000000
 Tactic: Uniform distribution Awt: 0.000000
 Tactic: Uniform distribution Awt: 4.000000
 Tactic: Set all to 0 Awt: 18.000000
+Tactic: Uniform distribution Awt: 16.500000
